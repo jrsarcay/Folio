@@ -1,0 +1,43 @@
+{
+ "name": "Folio — Lector de libros",
+ "short_name": "Folio",
+ "lang": "es",
+ "description": "Lee tus PDF y EPUB como un libro de papel, con páginas que se pasan en 3D.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#14110e",
+ "theme_color": "#14110e",
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "application/pdf": [
+     ".pdf"
+    ],
+    "application/epub+zip": [
+     ".epub"
+    ]
+   }
+  }
+ ]
+}
