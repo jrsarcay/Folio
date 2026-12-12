@@ -1,5 +1,5 @@
 /* Folio · service worker: guarda la app para usarla sin conexión */
-const CACHE = 'folio-f66eb08238';
+const CACHE = 'folio-192a1a1b94';
 const ASSETS = [
 "./",
 "./icons/apple-touch-icon.png",

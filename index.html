@@ -19,6 +19,8 @@ window.__pwa = (function(){
   let prompt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
   addEventListener('appinstalled', () => { prompt = null; });
+  const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (native) return { canInstall: () => false, install: () => {} };
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err)));
   }
@@ -2133,7 +2135,16 @@ async function importEpub(f){
 }
 /* ---- Copias de seguridad ---- */
 let dlNs; async function downloadsNS(){ if(dlNs!==undefined) return dlNs; try{ dlNs = window.claude && window.claude.use ? await window.claude.use('downloads') : null; }catch(e){ dlNs=null; } return dlNs; }
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function blobToB64(b){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=rej; r.readAsDataURL(b); }); }
 async function saveFile(filename,data){
+  if(NATIVE){
+    try{ const {Filesystem,Share}=window.Capacitor.Plugins;
+      const blob=data instanceof Blob?data:new Blob([data],{type:'application/json'});
+      const r=await Filesystem.writeFile({path:filename,data:await blobToB64(blob),directory:'CACHE'});
+      await Share.share({title:filename,dialogTitle:'Guardar la copia de Folio',files:[r.uri]}); return true;
+    }catch(e){ if(!/cancel/i.test(String(e&&e.message))) toast('No se pudo compartir la copia'); return false; }
+  }
   const d=await downloadsNS();
   if(d){ try{ await d.save({filename,data}); toast('Copia guardada'); return true; }catch(e){ if(e&&e.code==='declined') return false; toast(e&&e.code==='host_unavailable'?'Esta app no puede guardar archivos; ábrelo en un navegador o en el ordenador':'No se pudo guardar la copia'); return false; } }
   try{ const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])); const a=document.createElement('a'); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); return true; }catch(e){ return false; }
@@ -2290,6 +2301,15 @@ function closeReader(){
 }
 addEventListener('resize',()=>{ if($('#reader').classList.contains('on')){ camX=focusTarget(); fit(); } });
 
+// botón Atrás de Android (versión APK): cierra paneles, sale del libro y, en la biblioteca, sale de la app
+if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App){
+  window.Capacitor.Plugins.App.addListener('backButton',()=>{
+    if($('#modal').classList.contains('on')){ $('#modal').classList.remove('on'); return; }
+    if(document.querySelector('.panel.open')){ closePanels(); return; }
+    if($('#reader').classList.contains('on')){ closeReader(); return; }
+    window.Capacitor.Plugins.App.exitApp();
+  });
+}
 // arranque
 setBg(bg); applyLights(); setNight(mode==='night'); syncZoomUI();
 await loadLibrary();

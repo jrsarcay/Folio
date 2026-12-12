@@ -34,6 +34,16 @@ Para instalarla en el móvil hace falta una dirección **https**. La forma gratu
 
 También sirven Netlify (arrastrando la carpeta a *app.netlify.com/drop*), Cloudflare Pages o cualquier alojamiento web.
 
+### Opción 3 · App Android (APK)
+
+Este repositorio genera la APK automáticamente con GitHub Actions (archivo `.github/workflows/android-apk.yml`), usando [Capacitor](https://capacitorjs.com) para envolver la misma app web en una app nativa.
+
+- Cada vez que se sube un cambio a `main`, GitHub compila, firma y publica **Folio.apk** en la sección **Releases** del repositorio.
+- Para instalarla: abre `https://github.com/jrsarcay/Folio/releases/latest` en el móvil, descarga **Folio.apk** y ábrela. Si Android lo pide, permite instalar apps de esa fuente.
+- Las versiones nuevas se instalan encima de la anterior sin perder la biblioteca, porque siempre se firman con la misma clave (`android-extra/folio-release.p12`, cifrada).
+- La contraseña de esa clave **no** está en el repositorio: se guarda como secreto `FOLIO_KS_PASS` en *Settings → Secrets and variables → Actions*.
+- En la app Android, el botón Atrás cierra paneles y sale del libro, y las copias de seguridad se guardan con el menú Compartir (Drive, Archivos, correo…).
+
 ### Instalarla como aplicación
 
 - **Android (Chrome):** menú ⋮ → *Instalar aplicación* (o *Añadir a pantalla de inicio*).
@@ -83,6 +93,8 @@ La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 6 M
 index.html              la aplicación completa (interfaz, motor 3D, lectores PDF/EPUB)
 manifest.webmanifest    datos para instalarla
 sw.js                   service worker: la guarda para usarla sin conexión
+android-extra/          iconos Android y clave de firma cifrada para la APK
+.github/workflows/      compilación automática de la APK
 icons/                  iconos de la app
 vendor/                 three.js (3D), PDF.js (PDF), JSZip (EPUB), fuentes EB Garamond e Inter
 vendor/licenses/        licencias de esas librerías y fuentes (MIT, Apache 2.0, OFL)

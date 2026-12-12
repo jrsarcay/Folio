@@ -1,0 +1,86 @@
+# Compila la app Android (APK) de Folio con Capacitor y la publica en «Releases».
+# Se ejecuta en cada subida a main y también a mano (pestaña Actions → «APK Android» → Run workflow).
+# Necesita el secreto FOLIO_KS_PASS (Settings → Secrets and variables → Actions):
+# es la contraseña de la clave de firma android-extra/folio-release.p12, que va cifrada.
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.FOLIO_KS_PASS }}
+    steps:
+      - name: Comprobar el secreto de firma
+        run: |
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::Falta el secreto FOLIO_KS_PASS (Settings → Secrets and variables → Actions → New repository secret)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Preparar el proyecto Android (Capacitor)
+        run: |
+          mkdir -p build/www
+          rsync -a --exclude build --exclude .git --exclude .github --exclude android-extra --exclude sw.js ./ build/www/
+          cd build
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/filesystem@6 @capacitor/share@6
+          printf '%s\n' '{ "appId": "es.jrsarcay.folio", "appName": "Folio", "webDir": "www", "android": { "backgroundColor": "#14110e" } }' > capacitor.config.json
+          npx cap add android
+          cp -r ../android-extra/res/* android/app/src/main/res/
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+          npx cap sync android
+
+      - name: Compilar
+        working-directory: build/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Firmar
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 build/android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks android-extra/folio-release.p12 --ks-type PKCS12 --ks-key-alias folio \
+            --ks-pass env:KS_PASS --key-pass env:KS_PASS --out Folio.apk aligned.apk
+          "$BT/apksigner" verify Folio.apk && ls -la Folio.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-apk
+          path: Folio.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Folio para Android · versión 1.${{ github.run_number }}
+          make_latest: true
+          files: Folio.apk
+          body: |
+            Descarga **Folio.apk** desde el móvil y ábrela para instalarla.
+            Si Android lo pide, permite instalar apps de esa fuente (Chrome o Archivos).
+            Las versiones nuevas se instalan encima de la anterior sin perder tu biblioteca.
