@@ -1,6 +1,6 @@
-# Folio — Lector de libros con páginas en 3D
+# Folio — Lector de libros con páginas en 3D y lectura rápida
 
-Folio abre tus **PDF** y **EPUB** y los muestra como un libro de papel abierto sobre una mesa: tapas, grosor de las hojas, curvatura junto al lomo y una animación 3D realista al pasar cada página.
+Folio abre tus **PDF**, **EPUB** y **TXT** y los muestra como un libro de papel abierto sobre una mesa: tapas, grosor de las hojas, curvatura junto al lomo y una animación 3D realista al pasar cada página. Con el botón del rayo, el mismo libro se lee **palabra a palabra** a la velocidad que elijas (funciones integradas de ReadMaster).
 
 Todo funciona en tu navegador. Los libros se guardan en tu dispositivo y no se envían a ningún sitio. Una vez instalada, la app funciona **sin conexión a Internet**.
 
@@ -51,7 +51,7 @@ Este repositorio genera la APK automáticamente con GitHub Actions (archivo `.gi
 - **Windows, Mac y Linux (Chrome o Edge):** icono de instalar en la barra de direcciones.
 - Dentro de la app: botón **⋯** de la biblioteca → *Instalar Folio como aplicación*.
 
-La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 6 MB). A partir de ahí funciona sin conexión.
+La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 7 MB). A partir de ahí funciona sin conexión.
 
 ---
 
@@ -70,7 +70,22 @@ La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 6 M
 
 **EPUB** (EPUB 2 y 3): capítulos, índice con anclas, cursivas, negritas, versalitas, alineaciones, sangrías, citas, listas, imágenes con pie y portada real. Cuatro tamaños de letra que recolocan las páginas sin perder la posición.
 
-**Biblioteca**: importación desde el selector o arrastrando archivos, miniaturas, buscador, filtros (Leyendo, Sin empezar, Terminados, PDF, EPUB), orden, estantería con lecturas en curso, ficha de cada libro, edición de título y autor, marcadores con nota, última posición de cada libro y copias de seguridad (.json con el progreso, o .zip con la biblioteca completa).
+**TXT**: detecta la codificación (UTF-8, UTF-16 o Windows-1252), une las líneas cortadas y reconoce los capítulos.
+
+**Lectura rápida** (botón del rayo, o ⋯ de cada libro → *Lectura rápida*)
+- De 50 a 1500 palabras por minuto (PPM), sin retraso acumulado: a 300 PPM, 200 ms por palabra. Se puede cambiar mientras lees.
+- Dos modos: palabra a palabra (1, 2 o 3 a la vez, con la letra central resaltada y líneas guía) o texto completo que se desplaza solo. En este último, toca una palabra para seguir desde ella.
+- Empieza en la página que tienes abierta. Al volver, el libro 3D se abre por donde lo dejaste.
+- Frase anterior y siguiente (mantén pulsado para ir por párrafos), y saltos a capítulo, página, porcentaje o texto buscado.
+- 11 tipografías (incluidas Lexend, Atkinson Hyperlegible y OpenDyslexic), tamaño, grosor, interlineado, 6 temas y colores propios.
+- Comprensión: preguntas tipo test, de verdadero o falso y generales, y resumen con frases clave. Se generan en el dispositivo, sin IA externa.
+- Estadísticas: palabras, tiempo, PPM, comprensión, gráfico de 14 días y sesiones.
+- PDF: se quitan cabeceras, pies y números de página. Si es un escaneado, se ofrece reconocer el texto (OCR en español o inglés).
+- Teclado: espacio inicia o pausa, ← → cambian de frase, ↑ ↓ cambian la velocidad.
+
+**Compartir y abrir con**: con la app instalada, Folio aparece en *Compartir* de Android y en *Abrir con* de Windows, Mac y Linux (Chrome o Edge).
+
+**Biblioteca**: importación desde el selector o arrastrando archivos, miniaturas, buscador, filtros (Leyendo, Sin empezar, Terminados, PDF, EPUB, TXT), orden, estantería con lecturas en curso, ficha de cada libro, edición de título y autor, marcadores con nota, última posición de cada libro y copias de seguridad (.json con el progreso, o .zip con la biblioteca completa).
 
 ---
 
@@ -82,6 +97,10 @@ La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 6 M
 
 ## Limitaciones conocidas
 
+- El reconocimiento de texto necesita conexión la primera vez (6 a 9 MB según el idioma). Después funciona sin conexión. En la APK va incluido.
+- «Compartir con Folio» y «Abrir con» funcionan en la versión instalada desde el navegador, no en la APK.
+- Las preguntas de comprensión se crean con reglas: funcionan bien con prosa, pero no «entienden» el texto.
+- En los PDF con varias columnas o tablas, la lectura rápida puede mezclar párrafos.
 - Los libros con DRM (protección anticopia de algunas tiendas) no se pueden abrir.
 - Los PDF con contraseña todavía no se abren.
 - En los EPUB, las fuentes incluidas en el libro se sustituyen por EB Garamond, y las tablas se muestran simplificadas.
@@ -90,7 +109,10 @@ La primera vez que se abre, la app descarga y guarda todo lo necesario (unos 6 M
 ## Estructura
 
 ```
-index.html              la aplicación completa (interfaz, motor 3D, lectores PDF/EPUB)
+index.html              la aplicación (interfaz, motor 3D, lectores PDF/EPUB/TXT, biblioteca)
+rapida/nucleo.js        lectura rápida: motor PPM, texto de los PDF, preguntas y resumen
+rapida/ui.js, .css      lectura rápida: pantallas
+rapida/fonts/, ocr/     tipografías y reconocimiento de texto (tesseract.js)
 manifest.webmanifest    datos para instalarla
 sw.js                   service worker: la guarda para usarla sin conexión
 android-extra/          iconos Android y clave de firma cifrada para la APK
@@ -100,4 +122,4 @@ vendor/                 three.js (3D), PDF.js (PDF), JSZip (EPUB), fuentes EB Ga
 vendor/licenses/        licencias de esas librerías y fuentes (MIT, Apache 2.0, OFL)
 ```
 
-Para publicar una actualización, sustituye los archivos. El service worker detecta la versión nueva y la instala; los usuarios la ven en la siguiente apertura.
+Para publicar una actualización, sustituye los archivos. Si cambias alguno a mano, cambia también el valor de `CACHE` en `sw.js` (cualquier texto que empiece por `folio-`). El service worker detecta la versión nueva y la instala; los usuarios la ven en la siguiente apertura.

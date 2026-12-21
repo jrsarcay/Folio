@@ -2,7 +2,7 @@
  "name": "Folio — Lector de libros",
  "short_name": "Folio",
  "lang": "es",
- "description": "Lee tus PDF y EPUB como un libro de papel, con páginas que se pasan en 3D.",
+ "description": "Lee tus PDF, EPUB y TXT como un libro de papel, o palabra a palabra con lectura rápida.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
@@ -36,8 +36,31 @@
     ],
     "application/epub+zip": [
      ".epub"
+    ],
+    "text/plain": [
+     ".txt"
     ]
    }
   }
- ]
+ ],
+ "share_target": {
+  "action": "./compartir",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "libros",
+     "accept": [
+      "application/pdf",
+      "application/epub+zip",
+      "text/plain",
+      ".pdf",
+      ".epub",
+      ".txt"
+     ]
+    }
+   ]
+  }
+ }
 }
