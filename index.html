@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#14110e">
 <title>Folio — Lector de libros</title>
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="rapida/rapida.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -204,6 +205,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
     <div class="lib-head">
       <div class="brand">Folio<small>Tu biblioteca</small></div>
       <div style="display:flex;gap:8px;align-items:center">
+        <button class="ib" id="btnStats" title="Estadísticas de lectura" aria-label="Estadísticas de lectura"><svg class="i" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></button>
         <button class="ib" id="btnLibMenu" title="Copias de seguridad y almacenamiento" aria-label="Más opciones"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
         <button class="btn-import" id="btnImport">
           <svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>Importar
@@ -232,19 +234,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
       </select>
     </div>
     <div class="chips" id="chips">
-      <button data-f="all" class="on">Todos</button><button data-f="reading">Leyendo</button><button data-f="new">Sin empezar</button><button data-f="done">Terminados</button><button data-f="PDF">PDF</button><button data-f="EPUB">EPUB</button>
+      <button data-f="all" class="on">Todos</button><button data-f="reading">Leyendo</button><button data-f="new">Sin empezar</button><button data-f="done">Terminados</button><button data-f="PDF">PDF</button><button data-f="EPUB">EPUB</button><button data-f="TXT">TXT</button>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="noRes" hidden>Ningún libro coincide con la búsqueda.</div>
 
-    <div class="note">Tus PDF y EPUB se guardan como copia dentro de este navegador: el archivo original no se modifica. También puedes arrastrarlos y soltarlos aquí.</div>
+    <div class="note">Tus PDF, EPUB y TXT se guardan como copia dentro de este navegador: el archivo original no se modifica. También puedes arrastrarlos y soltarlos aquí.</div>
     <div class="note" id="storageInfo" style="border:0;margin-top:6px;padding-top:0"></div>
-    <input type="file" id="fileIn" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden>
+    <input type="file" id="fileIn" accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" multiple hidden>
     <input type="file" id="backupIn" accept=".json,.zip,application/json,application/zip" hidden>
   </div>
 </section>
 
-<div id="drop"><div>Suelta aquí tus PDF o EPUB</div></div>
+<div id="drop"><div>Suelta aquí tus PDF, EPUB o TXT</div></div>
 <div id="busy"><i></i><span>Importando…</span></div>
 <div id="modal"><div class="m-card"></div></div>
 
@@ -258,6 +260,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
     <button class="ib" id="bBack" title="Biblioteca"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button class="ib" id="bToc" title="Índice y marcadores"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
     <div class="ttl" id="ttl">Don Quijote de la Mancha<small id="chap">—</small></div>
+    <button class="ib" id="bFast" title="Lectura rápida" aria-label="Lectura rápida"><svg class="i" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l9-11h-6.5z"/></svg></button>
     <button class="ib" id="bMark" title="Marcador"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-5-6 5z"/></svg></button>
     <button class="ib" id="bNight" title="Modo nocturno"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg></button>
     <button class="ib hide-sm" id="bFull" title="Pantalla completa"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -320,6 +323,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 
 <script type="module">
 import * as THREE from 'three';
+import { initRapida } from './rapida/ui.js';
+import { decodeText, parseTxt } from './rapida/nucleo.js';
 
 /* =========================================================
    1. CONTENIDO DEL LIBRO DE MUESTRA (dominio público)
@@ -1215,6 +1220,7 @@ function fontOf(r,px,heading){
 async function paginateEpub(ep,FSZ,onProg){
   const pages=[], anchors=new Map(), spineStart=new Map();
   let cur=null, y=0, lastKind='start';
+  let nw=0, np=0; const anchorW=new Map(), spineW=new Map(); // nº de palabra: lo usa la lectura rápida
   const newPage=(loc)=>{ cur={items:[],loc}; pages.push(cur); y=0; };
   const LH0=Math.round(FSZ*1.44);
   for(let si=0; si<ep.spine.length; si++){
@@ -1223,13 +1229,13 @@ async function paginateEpub(ep,FSZ,onProg){
     const blocks=htmlToBlocks(doc,path,rules);
     const content=blocks.filter(b=>b.t==='text'||b.t==='img');
     if(!content.length) continue;
-    newPage([si,0]); cur.start=true; spineStart.set(path,pages.length-1);
+    newPage([si,0]); cur.start=true; spineStart.set(path,pages.length-1); spineW.set(path,nw);
     const onlyImg = content.length===1 && content[0].t==='img';
     if(content[0].t==='text' && content[0].heading) y=Math.round(CH*.14);
     lastKind='start';
     for(let bi=0; bi<blocks.length; bi++){
       const b=blocks[bi];
-      if(b.t==='anchor'){ anchors.set(b.id,pages.length-1); continue; }
+      if(b.t==='anchor'){ anchors.set(b.id,pages.length-1); anchorW.set(b.id,nw); continue; }
       if(b.t==='pb'){ if(y>0) newPage([si,bi]); continue; }
       if(b.t==='space'){ if(y>0) y+=Math.min(b.em,2.5)*FSZ*.8; continue; }
       if(b.t==='hr'){ if(y+LH0*2>CH) newPage([si,bi]); cur.items.push({t:'orn',y:y+LH0}); y+=LH0*2; lastKind='hr'; continue; }
@@ -1265,6 +1271,9 @@ async function paginateEpub(ep,FSZ,onProg){
       }
       if(w) words.push(w);
       if(!words.some(x=>!x.br)) { y+=lh*.5; continue; }
+      if(b.marker && !words[0].br) words[0].skip=true; // viñetas y separadores de tabla no se leen
+      for(const x of words) if(!x.br){ if(x.w && x.pieces.length===1 && x.pieces[0].text==='·') x.skip=true; if(!x.skip) nw++; }
+      np++;
       const align = b.align || (heading?'center':'justify');
       const firstAfter = lastKind==='start'||lastKind==='heading'||lastKind==='hr';
       let indentEm = b.indent!=null ? b.indent : (heading||align==='center'||align==='right'||b.marker||firstAfter||!b.isP ? 0 : 1.3);
@@ -1287,7 +1296,7 @@ async function paginateEpub(ep,FSZ,onProg){
           line.push(wd); lw+=add; i++;
         }
         const last = i>=words.length;
-        if(line.length || forced) cur.items.push({t:'tl',x:x0,y:y+lh*.76,words:line,w:maxW,lw,align,just:align==='justify'&&!last&&!forced&&line.length>1,sp});
+        if(line.length || forced) cur.items.push({t:'tl',p:np,hd:!!heading,x:x0,y:y+lh*.76,words:line,w:maxW,lw,align,just:align==='justify'&&!last&&!forced&&line.length>1,sp});
         y+=lh; li++;
       }
       y+=gapAfter + (heading? lh*.25:0);
@@ -1302,21 +1311,34 @@ async function paginateEpub(ep,FSZ,onProg){
   for(const e of ep.toc){
     if(!e.href) continue;
     const [p]=e.href.split('#'); let pg = e.href.includes('#') ? anchors.get(e.href) : undefined;
+    const w = pg!==undefined ? anchorW.get(e.href) : spineW.get(p);
     if(pg===undefined) pg=spineStart.get(p);
     if(pg===undefined) continue;
     const key=e.title+'|'+pg; if(seen.has(key)) continue; seen.add(key);
-    chapters.push({label:'',title:e.title||'Sección',page:pg,level:e.level});
+    chapters.push({label:'',title:e.title||'Sección',page:pg,level:e.level,w});
   }
-  if(!chapters.length) for(const [p,pg] of spineStart) chapters.push({label:'',title:'Sección '+(chapters.length+1),page:pg,level:0});
+  if(!chapters.length) for(const [p,pg] of spineStart) chapters.push({label:'',title:'Sección '+(chapters.length+1),page:pg,level:0,w:spineW.get(p)});
   return {pages,chapters};
 }
 function locCmp(a,b){ return a[0]-b[0] || a[1]-b[1]; }
 function pageForLoc(pages,loc){ let best=0; for(let i=0;i<pages.length;i++){ if(pages[i].loc && locCmp(pages[i].loc,loc)<=0) best=i; else if(pages[i].loc) break; } return best; }
 
+/* TXT: se convierte en capítulos XHTML en memoria y se maqueta igual que un EPUB */
+function openTxt(buf,title){
+  const parts=[]; let cur=null;
+  for(const b of parseTxt(decodeText(buf))){
+    if(b.h||!cur){ cur={title:b.h?b.text:null,html:[]}; parts.push(cur); }
+    cur.html.push(b.h?`<h2>${esc(b.text)}</h2>`:`<p>${esc(b.text)}</p>`);
+  }
+  if(!parts.length) throw new Error('TXT vacío');
+  const docs=new Map(parts.map((x,i)=>[`txt/${i}.xhtml`,`<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body>${x.html.join('').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')}</body></html>`]));
+  const toc=parts.map((x,i)=>({title:x.title||(i?'':'Inicio'),href:`txt/${i}.xhtml`,level:0}));
+  return {file:()=>null,text:async p=>docs.get(p)||null,title,author:'',spine:[...docs.keys()].map(href=>({href})),cover:null,toc,urls:new Map()};
+}
 function makeEpubSource(meta,ep,pag,FSZ,coverImg){
   const spec=coverSpecFor(meta.title,meta.author); if(coverImg) spec.image=coverImg;
   const src={
-    id:meta.id, kind:'epub', fmt:'EPUB', title:meta.title, author:meta.author, n:pag.pages.length, aspect:TH/TW,
+    id:meta.id, kind:'epub', fmt:meta.fmt||'EPUB', title:meta.title, author:meta.author, n:pag.pages.length, aspect:TH/TW,
     pages:pag.pages, chapters:pag.chapters, cover:spec, ep, fsz:FSZ,
     size(hi){ const w=hi?HI_W:LOW_W; return [w,Math.round(w*TH/TW)]; },
     async render(i,mode,cv){
@@ -1847,7 +1869,7 @@ function hiResCheck(){ clearTimeout(hiT); hiT=setTimeout(()=>{ const w = zoom>=1
 function setZoom(z){ zoom=z; if(zoom<1.05) pan={x:0,y:0}; syncZoomUI(); fit(); hiResCheck(); }
 glc.addEventListener('wheel',ev=>{ ev.preventDefault(); setZoom(clamp(zoom*Math.exp(-ev.deltaY*.0015),1,3)); },{passive:false});
 addEventListener('keydown',ev=>{
-  if(!$('#reader').classList.contains('on') || ev.target.tagName==='INPUT') return;
+  if(!$('#reader').classList.contains('on') || ev.target.tagName==='INPUT' || document.body.classList.contains('rp-on')) return;
   if(ev.key==='ArrowRight'||ev.key===' '||ev.key==='PageDown'){ ev.preventDefault(); next(); }
   if(ev.key==='ArrowLeft'||ev.key==='PageUp') prev();
   if(ev.key==='Escape') closePanels();
@@ -1925,7 +1947,7 @@ async function setFontSize(fsz){
   try{
     const pag=await paginateEpub(old.ep,fsz,p=>$('#loading').textContent=`Recolocando las páginas… ${Math.round(p*100)} %`);
     store.set('book.'+old.id,{...st,fsz});
-    setupBook(makeEpubSource({id:old.id,title:old.title,author:old.author},old.ep,pag,fsz,old.cover.image), startFromState(st,pag.pages));
+    setupBook(makeEpubSource({id:old.id,fmt:old.fmt,title:old.title,author:old.author},old.ep,pag,fsz,old.cover.image), startFromState(st,pag.pages));
     camX=focusTarget(); fit();
   }finally{ reflowing=false; setTimeout(()=>$('#loading').classList.add('hide'),200); }
 }
@@ -1999,12 +2021,13 @@ $('#gotoIn').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#gotoBtn').c
    ========================================================= */
 const DB=(()=>{
   let dbp=null, mem=null;
-  function open(){ return dbp ??= new Promise((res,rej)=>{ try{ const r=indexedDB.open('folio',1);
-    r.onupgradeneeded=()=>{ const d=r.result; d.createObjectStore('books',{keyPath:'id'}); d.createObjectStore('files',{keyPath:'id'}); };
-    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+  function open(){ return dbp ??= new Promise((res,rej)=>{ try{ const r=indexedDB.open('folio',2);
+    r.onupgradeneeded=()=>{ const d=r.result; for(const s of ['books','files','texts']) if(!d.objectStoreNames.contains(s)) d.createObjectStore(s,{keyPath:'id'}); };
+    r.onblocked=()=>toast('Cierra las otras pestañas de Folio para terminar la actualización');
+    r.onsuccess=()=>{ r.result.onversionchange=()=>r.result.close(); res(r.result); }; r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
   async function tx(st,m,fn){
     if(mem) return memOp(st,m,fn);
-    let d; try{ d=await open(); }catch(e){ mem={books:new Map(),files:new Map()}; toast('Este navegador no permite guardar: los libros se mantendrán sólo durante esta sesión'); return memOp(st,m,fn); }
+    let d; try{ d=await open(); }catch(e){ mem={books:new Map(),files:new Map(),texts:new Map()}; toast('Este navegador no permite guardar: los libros se mantendrán sólo durante esta sesión'); return memOp(st,m,fn); }
     return new Promise((res,rej)=>{ const x=d.transaction(st,m); const r=fn(x.objectStore(st)); x.oncomplete=()=>res(r&&r.result); x.onerror=()=>rej(x.error); x.onabort=()=>rej(x.error); });
   }
   function memOp(st,m,fn){ const s=mem[st]; const fake={getAll:()=>({result:[...s.values()]}),get:id=>({result:s.get(id)}),put:v=>{ s.set(v.id,v); return {}; },delete:id=>{ s.delete(id); return {}; }}; const r=fn(fake); return Promise.resolve(r&&r.result); }
@@ -2035,7 +2058,7 @@ function renderLibrary(){
     if(libFilter==='reading' && !(b.last && p<100)) return false;
     if(libFilter==='new' && b.last) return false;
     if(libFilter==='done' && p<100) return false;
-    if((libFilter==='PDF'||libFilter==='EPUB') && b.fmt!==libFilter) return false;
+    if(['PDF','EPUB','TXT'].includes(libFilter) && b.fmt!==libFilter) return false;
     if(q && !norm(b.title+' '+(b.author||'')+' '+(b.fname||'')).includes(q)) return false;
     return true;
   });
@@ -2052,7 +2075,7 @@ function renderLibrary(){
   $('#contPct').textContent = recent.last ? `${recent.pct||0} % leído` : 'Sin empezar';
   $('#grid').innerHTML = sorted.map(b=>`<div class="book" data-id="${esc(b.id)}"><div class="cv"><span class="tag">${esc(b.fmt)}</span>${(b.pct||0)>=100?'<span class="done-badge">Terminado</span>':''}<button class="more" data-more="${esc(b.id)}" title="Opciones" aria-label="Opciones">⋯</button><img src="${b.thumb}" alt=""></div>
     <div class="t">${esc(b.title)}</div><div class="a">${esc(b.author||(b.pages?b.pages+' páginas':''))}</div><div class="bar"><i style="width:${b.pct||0}%"></i></div></div>`).join('')
-    + `<div class="book add" id="addTile"><div class="cv"><svg class="i" viewBox="0 0 24 24" style="width:30px;height:30px"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF o EPUB</div></div>`;
+    + `<div class="book add" id="addTile"><div class="cv"><svg class="i" viewBox="0 0 24 24" style="width:30px;height:30px"><path d="M12 5v14M5 12h14"/></svg>Añadir un libro</div></div>`;
   $('#libCount').textContent = LIB.length===1 ? '' : (sorted.length!==LIB.length? `${sorted.length} de ${LIB.length} libros` : `${LIB.length} libros`);
   storageInfo();
 }
@@ -2083,11 +2106,12 @@ async function importFiles(files){
   let lastId=null, added=0; askPersist();
   for(const f of files){
     const ext=(f.name.split('.').pop()||'').toLowerCase();
-    const isEpub = ext==='epub' || f.type==='application/epub+zip';
-    if(!isEpub && ext!=='pdf' && f.type!=='application/pdf'){ toast(`«${f.name}» no es un PDF ni un EPUB`); continue; }
+    const isEpub = ext==='epub' || f.type==='application/epub+zip', isTxt = !isEpub && ext!=='pdf' && (ext==='txt' || f.type==='text/plain');
+    if(!isEpub && !isTxt && ext!=='pdf' && f.type!=='application/pdf'){ toast(`«${f.name}» no es un PDF, un EPUB ni un TXT`); continue; }
     const dup=LIB.find(b=>b.fname===f.name && b.size===f.size);
-    if(dup){ toast('Ese PDF ya está en tu biblioteca'); lastId=dup.id; continue; }
+    if(dup){ toast('Ese libro ya está en tu biblioteca'); lastId=dup.id; continue; }
     busy(`Importando «${f.name}»…`);
+    if(isTxt){ try{ lastId=await importTxt(f); added++; }catch(err){ console.warn(err); toast(`«${f.name}» no tiene texto que se pueda leer`); } continue; }
     if(isEpub){ try{ lastId=await importEpub(f); added++; }catch(err){ console.warn(err); toast(`No se pudo leer «${f.name}» como EPUB`); } continue; }
     try{
       const buf=await f.arrayBuffer();
@@ -2133,6 +2157,15 @@ async function importEpub(f){
   await DB.put('books',meta);
   LIB.push({...meta,last:0,pct:0}); return id;
 }
+async function importTxt(f){
+  const buf=await f.arrayBuffer(); let title=f.name.replace(/\.txt$/i,'').replace(/_+/g,' ').trim()||'Documento'; title=title.charAt(0).toUpperCase()+title.slice(1);
+  openTxt(buf,title); // comprueba que tiene texto
+  const id='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const meta={id,title,author:'',fmt:'TXT',pages:null,aspect:TH/TW,added:Date.now(),size:f.size,fname:f.name,thumb:drawCover(coverSpecFor(title,''),300,438).toDataURL('image/jpeg',.85)};
+  await DB.put('files',{id,blob:new Blob([buf],{type:'text/plain'})}); await DB.put('books',meta);
+  LIB.push({...meta,last:0,pct:0}); return id;
+}
+const MIME={PDF:'application/pdf',EPUB:'application/epub+zip',TXT:'text/plain'};
 /* ---- Copias de seguridad ---- */
 let dlNs; async function downloadsNS(){ if(dlNs!==undefined) return dlNs; try{ dlNs = window.claude && window.claude.use ? await window.claude.use('downloads') : null; }catch(e){ dlNs=null; } return dlNs; }
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -2149,9 +2182,9 @@ async function saveFile(filename,data){
   if(d){ try{ await d.save({filename,data}); toast('Copia guardada'); return true; }catch(e){ if(e&&e.code==='declined') return false; toast(e&&e.code==='host_unavailable'?'Esta app no puede guardar archivos; ábrelo en un navegador o en el ordenador':'No se pudo guardar la copia'); return false; } }
   try{ const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])); const a=document.createElement('a'); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); return true; }catch(e){ return false; }
 }
-function settingsSnapshot(){ return {night:store.get('night',false),bg:store.get('bg','wood'),speed:store.get('speed',1),bri:store.get('bri',1),tint:store.get('tint',true),sound:store.get('sound',true)}; }
+function settingsSnapshot(){ return {night:store.get('night',false),bg:store.get('bg','wood'),speed:store.get('speed',1),bri:store.get('bri',1),tint:store.get('tint',true),sound:store.get('sound',true),rapida:store.get('rapida',{})}; }
 function readingData(){
-  return {app:'Folio',version:1,exported:new Date().toISOString(),settings:settingsSnapshot(),
+  return {app:'Folio',version:1,exported:new Date().toISOString(),settings:settingsSnapshot(),stats:Rapida.snapshot(),
     books:LIB.map(b=>({id:b.id,title:b.title,author:b.author||'',fmt:b.fmt,fname:b.fname||null,size:b.size||null,demo:!!b.demo,state:bookState(b.id)}))};
 }
 const stamp=()=>{ const d=new Date(), p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
@@ -2161,7 +2194,7 @@ async function exportFull(){
   try{
     const JSZip=await loadJSZip(); const z=new JSZip(); const data=readingData(); data.full=true;
     for(const b of data.books){ if(b.demo) continue; const meta=await DB.get('books',b.id), f=await DB.get('files',b.id); if(!meta||!f) continue;
-      b.meta=meta; const name=`libros/${b.id}.${b.fmt==='EPUB'?'epub':'pdf'}`; b.file=name; z.file(name,f.blob,{compression:'STORE'}); }
+      b.meta=meta; const name=`libros/${b.id}.${b.fmt.toLowerCase()}`; b.file=name; z.file(name,f.blob,{compression:'STORE'}); }
     z.file('folio.json',JSON.stringify(data));
     const blob=await z.generateAsync({type:'blob'});
     busy(false); await saveFile(`Folio biblioteca ${stamp()}.zip`, blob);
@@ -2169,15 +2202,15 @@ async function exportFull(){
 }
 function newer(a,b){ return (a&&a.last||0)>(b&&b.last||0); }
 async function applyStates(books){
-  let n=0;
+  let n=0; const ids=new Map();
   for(const b of books){
     if(!b.state || !Object.keys(b.state).length) continue;
     const local = b.demo ? LIB.find(x=>x.demo) : (LIB.find(x=>x.id===b.id) || LIB.find(x=>x.fname && x.fname===b.fname && x.size===b.size) || LIB.find(x=>norm(x.title)===norm(b.title)&&x.fmt===b.fmt));
-    if(!local) continue;
+    if(!local) continue; ids.set(b.id,local.id);
     const cur=bookState(local.id);
     if(!cur.last || newer(b.state,cur)){ store.set('book.'+local.id,b.state); local.pct=b.state.pct||0; local.last=b.state.last||0; n++; }
   }
-  return n;
+  return {n,ids};
 }
 async function restoreBackup(file){
   busy('Restaurando la copia…');
@@ -2190,10 +2223,10 @@ async function restoreBackup(file){
     if(zip){ for(const b of data.books){ if(b.demo||!b.file||!b.meta) continue;
       if(LIB.find(x=>x.id===b.id || (x.fname && x.fname===b.fname && x.size===b.size))) continue;
       const f=zip.file(b.file); if(!f) continue; const blob=await f.async('blob');
-      await DB.put('files',{id:b.meta.id,blob:new Blob([blob],{type:b.fmt==='EPUB'?'application/epub+zip':'application/pdf'})});
+      await DB.put('files',{id:b.meta.id,blob:new Blob([blob],{type:MIME[b.fmt]||MIME.PDF})});
       await DB.put('books',b.meta); LIB.push({...b.meta,last:0,pct:0}); addedBooks++; } }
-    const n=await applyStates(data.books);
-    if(data.settings){ for(const [k,v] of Object.entries(data.settings)) store.set(k,v); }
+    const {n,ids}=await applyStates(data.books); Rapida.merge(data.stats,ids);
+    if(data.settings){ for(const [k,v] of Object.entries(data.settings)) store.set(k,v); Rapida.reload(); }
     busy(false); renderLibrary();
     toast(`Copia restaurada: ${addedBooks? addedBooks+' libros añadidos, ':''}${n} libros con progreso y marcadores actualizados`);
   }catch(e){ console.warn(e); busy(false); toast('Ese archivo no es una copia de Folio válida'); }
@@ -2217,20 +2250,21 @@ function bookMenu(id){
   if(!b.demo){ info.push(['Añadido',relTime(b.added)]); info.push(['Archivo',`${b.fname||'—'} · ${!b.size?'':b.size<1048576?Math.max(1,Math.round(b.size/1024))+' KB':(b.size/1048576).toFixed(1).replace('.',',')+' MB'}`]); }
   modal(`<div class="m-t">${esc(b.title)}</div><div class="m-s">${esc(b.author||'')}</div>
     <div class="m-info">${info.map(([k,v])=>`<span>${esc(k)}</span><span>${esc(v)}</span>`).join('')}</div>
-    <button class="m-b" data-act="open">${b.last?'Seguir leyendo':'Abrir'}</button>${b.demo?'':'<button class="m-b" data-act="edit">Editar título y autor</button>'}<button class="m-b" data-act="reset">Volver a empezar</button>${b.demo?'':'<button class="m-b danger" data-act="del">Eliminar de la biblioteca</button>'}<button class="m-b ghost" data-act="x">Cancelar</button>`,
+    <button class="m-b" data-act="open">${b.last?'Seguir leyendo':'Abrir'}</button><button class="m-b" data-act="fast">Lectura rápida</button><button class="m-b" data-act="quiz">Comprensión y resumen</button>${b.demo?'':'<button class="m-b" data-act="edit">Editar título y autor</button>'}<button class="m-b" data-act="reset">Volver a empezar</button>${b.demo?'':'<button class="m-b danger" data-act="del">Eliminar de la biblioteca</button>'}<button class="m-b ghost" data-act="x">Cancelar</button>`,
     async act=>{
       if(act==='open') openBook(id);
+      if(act==='fast'||act==='quiz'){ await openBook(id); if(book&&book.id===id&&$('#reader').classList.contains('on')) act==='fast'?Rapida.open():Rapida.quiz(); }
       if(act==='edit') editBook(id);
       if(act==='reset'){ store.set('book.'+id,{}); const e=LIB.find(x=>x.id===id); e.pct=0; e.last=0; renderLibrary(); toast('Progreso y marcadores borrados'); }
       if(act==='del') confirmDelete(id);
-      if(act==='del-ok'){ await DB.del('files',id); await DB.del('books',id); store.set('book.'+id,{}); LIB=LIB.filter(x=>x.id!==id); renderLibrary(); toast('Libro eliminado (el archivo original no se ha tocado)'); }
+      if(act==='del-ok'){ await DB.del('files',id); await DB.del('books',id); await DB.del('texts',id); store.set('book.'+id,{}); LIB=LIB.filter(x=>x.id!==id); renderLibrary(); toast('Libro eliminado (el archivo original no se ha tocado)'); }
     });
 }
 function confirmDelete(id){
   const b=LIB.find(x=>x.id===id); if(!b) return;
   setTimeout(()=>modal(`<div class="m-t">¿Eliminar «${esc(b.title)}»?</div><div class="m-s">Se borrarán la copia guardada, el progreso y los marcadores. Tu archivo original no se toca.</div>
     <div class="m-row"><button data-act="x">Cancelar</button><button class="pri" data-act="go" style="background:#ef8d76">Eliminar</button></div>`,
-    async a=>{ if(a!=='go') return; await DB.del('files',id); await DB.del('books',id); store.set('book.'+id,{}); LIB=LIB.filter(x=>x.id!==id); renderLibrary(); toast('Libro eliminado'); }),50);
+    async a=>{ if(a!=='go') return; await DB.del('files',id); await DB.del('books',id); await DB.del('texts',id); store.set('book.'+id,{}); LIB=LIB.filter(x=>x.id!==id); renderLibrary(); toast('Libro eliminado'); }),50);
 }
 function editBook(id){
   const b=LIB.find(x=>x.id===id); if(!b) return;
@@ -2264,8 +2298,8 @@ async function openBook(id){
       if(!meta||!file) throw new Error('No encontrado');
       $('#loading').textContent=`Abriendo «${meta.title}»…`;
       const buf=await file.blob.arrayBuffer();
-      if(meta.fmt==='EPUB'){
-        const ep=await openEpub(buf); const st=bookState(id); const fsz=st.fsz||37;
+      if(meta.fmt==='EPUB'||meta.fmt==='TXT'){
+        const ep=meta.fmt==='TXT'?openTxt(buf,meta.title):await openEpub(buf); const st=bookState(id); const fsz=st.fsz||37;
         const pag=await paginateEpub(ep,fsz,p=>{ if(seq===openSeq) $('#loading').textContent=`Maquetando «${meta.title}»… ${Math.round(p*100)} %`; });
         let coverImg=null; if(ep.cover){ const u=await epubURL(ep,ep.cover.href); if(u) coverImg=await loadImg(u).catch(()=>null); }
         if(seq!==openSeq){ freeEpub(ep); return; }
@@ -2301,10 +2335,25 @@ function closeReader(){
 }
 addEventListener('resize',()=>{ if($('#reader').classList.contains('on')){ camX=focusTarget(); fit(); } });
 
+/* ---- Lectura rápida (rapida/): comparte con el libro 3D la posición, los colores y la biblioteca ---- */
+const Rapida=initRapida({
+  store, esc, toast, modal, DB, closeReader, setNight, native:NATIVE,
+  night:()=>mode==='night', book:()=>book, state:bookState, library:()=>LIB,
+  // índices (desde 0) de la primera y la última página que se ven; null si el libro está cerrado
+  visiblePages(){ if(spread<0||spread>NL) return null; const l=Math.max(0,2*spread-1), r=Math.min(NREAL-1,2*spread); return isPortrait() ? (focus==='L'&&spread>0?[l,l]:[r,r]) : [l,r]; },
+  goto(pg,done){ goSpreadDirect(done?NL+1:Math.floor((pg+1)/2)); if(!done) focus=pg%2===1?'L':'R'; $('#backPill').hidden=true; showUI(); kick(); requestRender(); },
+  patch(id,o){ store.set('book.'+id,{...bookState(id),...o}); },
+  savePos(id,rw,pg,done){ if(!book||book.id!==id) return; const s=done?NL+1:Math.floor((pg+1)/2), o={...bookState(id),rw,pos:s,nl:NL,last:Date.now(),pct:done?100:Math.round(clamp((2*s+1)/NREAL,0,1)*100),pages:NREAL};
+    if(book.kind==='epub'){ o.fsz=book.fsz; if(!done) o.loc=book.pages[pg].loc; } store.set('book.'+id,o); const e=LIB.find(x=>x.id===id); if(e){ e.pct=o.pct; e.last=o.last; } }
+});
+$('#bFast').onclick=()=>{ if(turn){ return; } closePanels(); Rapida.open(); };
+$('#btnStats').onclick=()=>Rapida.stats();
+
 // botón Atrás de Android (versión APK): cierra paneles, sale del libro y, en la biblioteca, sale de la app
 if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App){
   window.Capacitor.Plugins.App.addListener('backButton',()=>{
     if($('#modal').classList.contains('on')){ $('#modal').classList.remove('on'); return; }
+    if(Rapida.back()) return;
     if(document.querySelector('.panel.open')){ closePanels(); return; }
     if($('#reader').classList.contains('on')){ closeReader(); return; }
     window.Capacitor.Plugins.App.exitApp();
@@ -2313,7 +2362,13 @@ if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App)
 // arranque
 setBg(bg); applyLights(); setNight(mode==='night'); syncZoomUI();
 await loadLibrary();
-window.__folio={next,prev,get focus(){return focus},go:s=>goSpreadDirect(s),flip,beginTurn,applyTurn,get turn(){return turn},set p(v){turn.p=v;applyTurn();},render:()=>renderer.render(scene,camera),openBook,jumpTo,get spread(){return spread},get NL(){return NL},get book(){return book},setNight,setBg,importFiles,get queue(){return queue.length},readingData,restoreBackup,get marks(){return [...bookmarks]},beginMulti,reset(){ anim=null; turn=null; layoutRest(spread); },get occ(){return occTex.image.data},get wmode(){return pdfWorkerMode},get tex(){return texCache.size},setZoom};
+// «Abrir con Folio» (ordenador) y «Compartir con Folio» (Android)
+window.launchQueue?.setConsumer(async p=>{ const fs=await Promise.all((p.files||[]).map(h=>h.getFile())); if(fs.length) importFiles(fs); });
+if(new URLSearchParams(location.search).has('compartido')){
+  history.replaceState(null,'','./');
+  try{ const c=await caches.open('compartido'), fs=[]; for(const k of await c.keys()){ const x=await c.match(k); fs.push(new File([await x.blob()],decodeURIComponent(x.headers.get('x-nombre')||'documento'),{type:x.headers.get('content-type')||''})); await c.delete(k); } if(fs.length) importFiles(fs); }catch(e){ console.warn(e); }
+}
+window.__folio={Rapida,next,prev,get focus(){return focus},go:s=>goSpreadDirect(s),flip,beginTurn,applyTurn,get turn(){return turn},set p(v){turn.p=v;applyTurn();},render:()=>renderer.render(scene,camera),openBook,jumpTo,get spread(){return spread},get NL(){return NL},get book(){return book},setNight,setBg,importFiles,get queue(){return queue.length},readingData,restoreBackup,get marks(){return [...bookmarks]},beginMulti,reset(){ anim=null; turn=null; layoutRest(spread); },get occ(){return occTex.image.data},get wmode(){return pdfWorkerMode},get tex(){return texCache.size},setZoom};
 
 </script>
 </body>

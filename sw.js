@@ -1,5 +1,5 @@
 /* Folio · service worker: guarda la app para usarla sin conexión */
-const CACHE = 'folio-192a1a1b94';
+const CACHE = 'folio-ff1891b1ba';
 const ASSETS = [
 "./",
 "./icons/apple-touch-icon.png",
@@ -9,6 +9,23 @@ const ASSETS = [
 "./icons/maskable-512.png",
 "./index.html",
 "./manifest.webmanifest",
+"./rapida/fonts/Arimo-Bold.woff2",
+"./rapida/fonts/Arimo-Regular.woff2",
+"./rapida/fonts/AtkinsonHyperlegible-Bold.woff2",
+"./rapida/fonts/AtkinsonHyperlegible-Regular.woff2",
+"./rapida/fonts/Lexend-Bold.woff2",
+"./rapida/fonts/Lexend-Regular.woff2",
+"./rapida/fonts/Lora-Bold.woff2",
+"./rapida/fonts/Lora-Regular.woff2",
+"./rapida/fonts/Merriweather-Bold.woff2",
+"./rapida/fonts/Merriweather-Regular.woff2",
+"./rapida/fonts/OpenDyslexic-Bold.woff2",
+"./rapida/fonts/OpenDyslexic-Regular.woff2",
+"./rapida/fonts/OpenSans-Bold.woff2",
+"./rapida/fonts/OpenSans-Regular.woff2",
+"./rapida/nucleo.js",
+"./rapida/rapida.css",
+"./rapida/ui.js",
 "./vendor/fonts/eb-garamond-latin-400-italic.woff2",
 "./vendor/fonts/eb-garamond-latin-400-normal.woff2",
 "./vendor/fonts/eb-garamond-latin-600-normal.woff2",
@@ -212,18 +229,30 @@ const ASSETS = [
 "./vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
 "./vendor/three.module.min.js"
 ];
+/* El reconocedor de texto (OCR, 13 MB) no se descarga al instalar: se guarda aparte la primera vez que se usa. */
+const OCR = 'folio-ocr-1';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('folio-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('folio-') && k !== CACHE && k !== OCR).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
-  const r = e.request;
-  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  const r = e.request, url = new URL(r.url);
+  if (r.method === 'POST' && url.pathname.endsWith('/compartir')) { // «Compartir con Folio» en Android
+    e.respondWith((async () => {
+      try {
+        const c = await caches.open('compartido'); let n = 0;
+        for (const f of (await r.formData()).getAll('libros')) if (f && f.name) await c.put('./compartido-' + Date.now() + '-' + n++, new Response(f, {headers: {'content-type': f.type, 'x-nombre': encodeURIComponent(f.name)}}));
+      } catch (err) {}
+      return Response.redirect('./?compartido=1', 303);
+    })());
+    return;
+  }
+  if (r.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
     caches.match(r, {ignoreSearch: true}).then(hit => hit || fetch(r).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
+      if (res.ok) { const copy = res.clone(); caches.open(url.pathname.includes('/rapida/ocr/') ? OCR : CACHE).then(c => c.put(r, copy)); }
       return res;
     }).catch(() => r.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
   );
